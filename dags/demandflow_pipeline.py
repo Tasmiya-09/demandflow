@@ -32,8 +32,24 @@ def validate_data(ti):
     print(f"Validated {len(valid_rows)} rows, all passed")
     return valid_rows
 
-def load_to_clickhouse(ti):
+def check_data_quality(ti):
     rows = ti.xcom_pull(task_ids="validate_task")
+
+    seen = set()
+    duplicates = []
+    for row in rows:
+        if row in seen:
+            duplicates.append(row)
+        seen.add(row)
+
+    if duplicates:
+        raise ValueError(f"Found {len(duplicates)} duplicate row(s): {duplicates}")
+
+    print(f"Quality check passed: {len(rows)} rows, no duplicates found")
+    return rows
+
+def load_to_clickhouse(ti):
+    rows = ti.xcom_pull(task_ids="quality_task")
     client = clickhouse_connect.get_client(
         host="host.docker.internal",
         port=8123,
@@ -46,6 +62,7 @@ def load_to_clickhouse(ti):
         column_names=["sale_date", "region", "product", "units_sold"]
     )
     print(f"Loaded {len(rows)} rows into ClickHouse")
+
 with DAG(
     dag_id="demandflow_pipeline",
     start_date=datetime(2026, 1, 1),
@@ -63,9 +80,14 @@ with DAG(
         python_callable=validate_data,
     )
 
+    quality_task = PythonOperator(
+        task_id="quality_task",
+        python_callable=check_data_quality,
+    )
+
     load_task = PythonOperator(
         task_id="load_task",
         python_callable=load_to_clickhouse,
     )
 
-    extract_task >> validate_task >> load_task
+    extract_task >> validate_task >> quality_task >> load_task
