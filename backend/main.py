@@ -3,7 +3,7 @@ from datetime import date
 from fastapi import FastAPI, Query
 from pydantic import BaseModel
 
-from db import get_connection
+from db import get_clickhouse_client, get_connection
 
 app = FastAPI()
 
@@ -14,6 +14,11 @@ class Sale(BaseModel):
     region: str
     product: str
     units_sold: int
+
+
+class RegionTotal(BaseModel):
+    region: str
+    total_units: int
 
 
 @app.get("/health")
@@ -58,3 +63,24 @@ def get_sales(
          "product": r[3], "units_sold": r[4]}
         for r in rows
     ]
+
+
+@app.get("/analytics/units-by-region", response_model=list[RegionTotal])
+def units_by_region(product: str | None = None):
+    sql = "SELECT region, sum(units_sold) AS total_units FROM sales_analytics"
+    params = {}
+
+    if product:
+        sql += " WHERE product = {product:String}"
+        params["product"] = product
+
+    sql += " GROUP BY region ORDER BY total_units DESC"
+
+    client = get_clickhouse_client()
+    try:
+        result = client.query(sql, parameters=params)
+        rows = result.result_rows
+    finally:
+        client.close()
+
+    return [{"region": r[0], "total_units": r[1]} for r in rows]
