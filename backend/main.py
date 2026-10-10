@@ -1,11 +1,16 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
-from fastapi import FastAPI, Query
+import httpx
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
+from airflow_client import get_latest_dag_run
 from db import get_clickhouse_client, get_connection
 
 app = FastAPI()
+
+PIPELINE_DAG_ID = "demandflow_pipeline"
+STALE_AFTER_HOURS = 24
 
 
 class Sale(BaseModel):
@@ -19,6 +24,17 @@ class Sale(BaseModel):
 class RegionTotal(BaseModel):
     region: str
     total_units: int
+
+
+class PipelineStatus(BaseModel):
+    dag_id: str
+    state: str | None
+    run_type: str | None
+    start_date: datetime | None
+    end_date: datetime | None
+    duration_seconds: float | None
+    hours_since_last_run: float | None
+    is_stale: bool
 
 
 @app.get("/health")
@@ -84,3 +100,37 @@ def units_by_region(product: str | None = None):
         client.close()
 
     return [{"region": r[0], "total_units": r[1]} for r in rows]
+
+
+@app.get("/pipeline/status", response_model=PipelineStatus)
+def pipeline_status():
+    try:
+        run = get_latest_dag_run(PIPELINE_DAG_ID)
+    except httpx.HTTPError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Airflow unavailable ({type(e).__name__})",
+        )
+
+    if run is None:
+        return {
+            "dag_id": PIPELINE_DAG_ID, "state": None, "run_type": None,
+            "start_date": None, "end_date": None, "duration_seconds": None,
+            "hours_since_last_run": None, "is_stale": True,
+        }
+
+    hours = None
+    if run.get("end_date"):
+        end_dt = datetime.fromisoformat(run["end_date"])
+        hours = round((datetime.now(timezone.utc) - end_dt).total_seconds() / 3600, 1)
+
+    return {
+        "dag_id": run["dag_id"],
+        "state": run.get("state"),
+        "run_type": run.get("run_type"),
+        "start_date": run.get("start_date"),
+        "end_date": run.get("end_date"),
+        "duration_seconds": run.get("duration"),
+        "hours_since_last_run": hours,
+        "is_stale": hours is None or hours > STALE_AFTER_HOURS,
+    }
