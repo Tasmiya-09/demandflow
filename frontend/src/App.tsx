@@ -12,9 +12,11 @@ function App() {
   const regionLabel = region || "all regions";
 
   return (
-    <div style={{ padding: 24, fontFamily: "sans-serif" }}>
-      <h1>DemandFlow</h1>
-      <PipelineStatusBadge />
+    <div className="page">
+      <header className="header">
+        <h1>DemandFlow</h1>
+        <PipelineStatusBadge />
+      </header>
 
       <Filters
         region={region}
@@ -23,13 +25,17 @@ function App() {
         onProductChange={setProduct}
       />
 
-      <h2>Units by region · {productLabel}</h2>
-      <UnitsByRegionChart product={product || undefined} />
+      <div className="grid">
+        <section className="card">
+          <h2>Units by region · {productLabel}</h2>
+          <UnitsByRegionChart product={product || undefined} />
+        </section>
 
-      <h2 style={{ marginTop: 32 }}>
-        Latest sales · {regionLabel} · {productLabel}
-      </h2>
-      <SalesTable region={region || undefined} product={product || undefined} />
+        <section className="card">
+          <h2>Latest sales · {regionLabel} · {productLabel}</h2>
+          <SalesTable region={region || undefined} product={product || undefined} />
+        </section>
+      </div>
     </div>
   );
 }

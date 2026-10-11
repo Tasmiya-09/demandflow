@@ -38,7 +38,7 @@ export default function SalesTable({ region, product }: Props) {
   if (rows.length === 0) return <p>No sales match these filters.</p>;
 
   return (
-    <div style={{ overflowX: "auto" }}>
+        <div className="table-scroll">
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
         <thead>
           <tr>
