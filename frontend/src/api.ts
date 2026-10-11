@@ -11,10 +11,26 @@ export interface PipelineStatus {
   is_stale: boolean;
 }
 
-export async function fetchPipelineStatus(): Promise<PipelineStatus> {
-  const res = await fetch(`${API_BASE}/pipeline/status`);
+export interface RegionTotal {
+  region: string;
+  total_units: number;
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`);
   if (!res.ok) {
     throw new Error(`API returned ${res.status}`);
   }
-  return res.json();
+  return res.json() as Promise<T>;
+}
+
+export function fetchPipelineStatus() {
+  return getJson<PipelineStatus>("/pipeline/status");
+}
+
+export function fetchUnitsByRegion(product?: string) {
+  const params = new URLSearchParams();
+  if (product) params.set("product", product);
+  const qs = params.toString();
+  return getJson<RegionTotal[]>(`/analytics/units-by-region${qs ? `?${qs}` : ""}`);
 }
