@@ -2,12 +2,20 @@ from datetime import date, datetime, timezone
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware  # NEW
 from pydantic import BaseModel
 
 from airflow_client import get_latest_dag_run
 from db import get_clickhouse_client, get_connection
 
 app = FastAPI()
+
+app.add_middleware(                       # NEW
+    CORSMiddleware,                       # NEW
+    allow_origins=["http://localhost:5173"],  # NEW
+    allow_methods=["GET"],                # NEW
+    allow_headers=["*"],                  # NEW
+)                                         # NEW
 
 PIPELINE_DAG_ID = "demandflow_pipeline"
 STALE_AFTER_HOURS = 24
