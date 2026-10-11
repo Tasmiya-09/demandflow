@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware  # NEW
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from airflow_client import get_latest_dag_run
@@ -10,12 +10,12 @@ from db import get_clickhouse_client, get_connection
 
 app = FastAPI()
 
-app.add_middleware(                       # NEW
-    CORSMiddleware,                       # NEW
-    allow_origins=["http://localhost:5173"],  # NEW
-    allow_methods=["GET"],                # NEW
-    allow_headers=["*"],                  # NEW
-)                                         # NEW
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
 
 PIPELINE_DAG_ID = "demandflow_pipeline"
 STALE_AFTER_HOURS = 24
@@ -45,9 +45,30 @@ class PipelineStatus(BaseModel):
     is_stale: bool
 
 
+class FilterOptions(BaseModel):  # NEW
+    regions: list[str]           # NEW
+    products: list[str]          # NEW
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/filters", response_model=FilterOptions)  # NEW
+def filter_options():                                # NEW
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT DISTINCT region FROM sales ORDER BY region")
+        regions = [r[0] for r in cur.fetchall()]
+        cur.execute("SELECT DISTINCT product FROM sales ORDER BY product")
+        products = [r[0] for r in cur.fetchall()]
+        cur.close()
+    finally:
+        conn.close()
+
+    return {"regions": regions, "products": products}
 
 
 @app.get("/sales", response_model=list[Sale])

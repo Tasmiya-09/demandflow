@@ -16,6 +16,19 @@ export interface RegionTotal {
   total_units: number;
 }
 
+export interface Sale {
+  id: number;
+  sale_date: string;
+  region: string;
+  product: string;
+  units_sold: number;
+}
+
+export interface FilterOptions {
+  regions: string[];
+  products: string[];
+}
+
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`);
   if (!res.ok) {
@@ -33,4 +46,16 @@ export function fetchUnitsByRegion(product?: string) {
   if (product) params.set("product", product);
   const qs = params.toString();
   return getJson<RegionTotal[]>(`/analytics/units-by-region${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchFilterOptions() {
+  return getJson<FilterOptions>("/filters");
+}
+
+export function fetchSales(filters: { region?: string; product?: string; limit?: number }) {
+  const params = new URLSearchParams();
+  if (filters.region) params.set("region", filters.region);
+  if (filters.product) params.set("product", filters.product);
+  params.set("limit", String(filters.limit ?? 20));
+  return getJson<Sale[]>(`/sales?${params.toString()}`);
 }
