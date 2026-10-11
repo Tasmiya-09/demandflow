@@ -7,12 +7,13 @@ from pydantic import BaseModel
 
 from airflow_client import get_latest_dag_run
 from db import get_clickhouse_client, get_connection
+from config import settings
 
 app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=settings["CORS_ORIGINS"],
     allow_methods=["GET"],
     allow_headers=["*"],
 )

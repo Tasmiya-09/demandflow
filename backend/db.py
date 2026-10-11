@@ -1,27 +1,24 @@
-import os
-
 import clickhouse_connect
 import psycopg2
-from dotenv import load_dotenv
 
-load_dotenv()
+from config import settings
 
 
 def get_connection():
     return psycopg2.connect(
-        host=os.getenv("PG_HOST"),
-        port=os.getenv("PG_PORT"),
-        dbname=os.getenv("PG_DB"),
-        user=os.getenv("PG_USER"),
-        password=os.getenv("PG_PASSWORD"),
+        host=settings["PG_HOST"],
+        port=int(settings["PG_PORT"]),
+        dbname=settings["PG_DB"],
+        user=settings["PG_USER"],
+        password=settings["PG_PASSWORD"],
     )
 
 
 def get_clickhouse_client():
     return clickhouse_connect.get_client(
-        host=os.getenv("CH_HOST"),
-        port=int(os.getenv("CH_PORT")),
-        username=os.getenv("CH_USER"),
-        password=os.getenv("CH_PASSWORD"),
-        database=os.getenv("CH_DB"),
+        host=settings["CH_HOST"],
+        port=int(settings["CH_PORT"]),
+        username=settings["CH_USER"],
+        password=settings["CH_PASSWORD"],
+        database=settings["CH_DB"],
     )

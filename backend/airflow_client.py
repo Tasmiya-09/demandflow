@@ -1,19 +1,14 @@
-import os
-
 import httpx
-from dotenv import load_dotenv
 
-load_dotenv()
-
-AIRFLOW_URL = os.getenv("AIRFLOW_URL")
+from config import settings
 
 
 def get_token():
     resp = httpx.post(
-        f"{AIRFLOW_URL}/auth/token",
+        f"{settings['AIRFLOW_URL']}/auth/token",
         json={
-            "username": os.getenv("AIRFLOW_USER"),
-            "password": os.getenv("AIRFLOW_PASSWORD"),
+            "username": settings["AIRFLOW_USER"],
+            "password": settings["AIRFLOW_PASSWORD"],
         },
         timeout=10,
     )
@@ -24,7 +19,7 @@ def get_token():
 def get_latest_dag_run(dag_id):
     token = get_token()
     resp = httpx.get(
-        f"{AIRFLOW_URL}/api/v2/dags/{dag_id}/dagRuns",
+        f"{settings['AIRFLOW_URL']}/api/v2/dags/{dag_id}/dagRuns",
         params={"limit": 1, "order_by": "-run_after"},
         headers={"Authorization": f"Bearer {token}"},
         timeout=10,
