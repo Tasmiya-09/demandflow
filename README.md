@@ -76,15 +76,18 @@ Interactive docs: `http://127.0.0.1:8000/docs`
 - **Freshness is separate from success.** A successful run from days ago is flagged `is_stale`, so planners don't trust old numbers.
 - **Restricted CORS.** Only the dashboard's origin may read API responses in a browser.
 - **Indexing.** A covering index on `(sale_date, region, product, units_sold)` supports the newest-first queries (see `performance_investigation.sql`).
+- **Write-Audit-Publish pipeline.** Each run rebuilds a staging table in ClickHouse, audits it (row counts reconciled against the source, duplicate ids, invalid values), and atomically swaps it live with `EXCHANGE TABLES`. Reruns are idempotent and bad data never reaches the dashboard.
+- **Reproducible synthetic data.** `sql/generate_sales.sql` uses seeded randomness with regional and product weights, growth, and quarter-end seasonality.
 
 ## Known limitations
 
 These are documented deliberately and are next on the roadmap:
 
-- **The pipeline is not idempotent.** Re-running it appends duplicate rows to ClickHouse.
-- **ClickHouse is behind PostgreSQL** (about 1,000 rows vs. 500,000), so analytics and row views come from different snapshots.
-- **The synthetic data has low variety.** The generator used modulo cycles, producing repeated combinations and near-uniform regional totals.
-- **The API fetches a new Airflow token on every status request** instead of caching it.
+-## Known limitations
+
+- The pipeline does a full refresh each run; at much larger scale it would switch to incremental loads by date range.
+- The pipeline reads PostgreSQL as a superuser; it should use a dedicated read-only role.
+- The API fetches a new Airflow token on every status request instead of caching it.
 - No automated tests or CI yet.
 
 ## Roadmap
