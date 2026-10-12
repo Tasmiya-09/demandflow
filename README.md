@@ -1,59 +1,94 @@
 ﻿# DemandFlow
 
-A demand-planning data platform built end to end: transactional data in PostgreSQL, an Airflow pipeline that validates it and loads it into ClickHouse for analytics, a FastAPI backend that serves both, and a React + TypeScript dashboard for planners.
+![CI](https://github.com/Tasmiya-09/demandflow/actions/workflows/ci.yml/badge.svg)
+
+An end-to-end demand-planning data platform: transactional data in PostgreSQL, an Airflow pipeline that audits it and publishes it to ClickHouse, a FastAPI backend over all three systems, a React + TypeScript dashboard, and a natural-language assistant that turns questions into safe SQL. Tested in CI, containerized, and deployed to Kubernetes.
+
+## Results
+
+| Area | Result |
+|---|---|
+| Data variety | 2,006 → 272,871 distinct records (136×) after replacing a cyclic generator with seeded, realistic data |
+| Pipeline | 502,000 rows per run, 6 automated audit checks, idempotent across repeated runs |
+| Query performance | 29% faster aggregation with a covering index |
+| Text-to-SQL accuracy | 62% → 88% on a 16-question evaluation set after adding RAG |
+| SQL safety | 10/10 unsafe queries blocked |
+| Iceberg | 502,000 rows across 3 snapshots, reconciled exactly with the source |
+| CI | 20 tests plus a frontend type-check on every push |
+| Kubernetes | 2 API replicas with health probes; self-healing verified by deleting a pod |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    PG[(PostgreSQL<br/>sales, products<br/>OLTP)] -->|extract| AF[Airflow DAG<br/>validate + quality checks]
-    AF -->|load| CH[(ClickHouse<br/>sales_analytics<br/>OLAP)]
-    API[FastAPI backend] -->|/sales, /filters| PG
-    API -->|/analytics| CH
-    API -->|/pipeline/status| AF
-    UI[React + TypeScript dashboard] -->|JSON over HTTP| API
+    PG[(PostgreSQL<br/>sales, products)] -->|extract| AF[Airflow<br/>write · audit · publish]
+    AF -->|atomic swap| CH[(ClickHouse<br/>sales_analytics)]
+    CH -->|export| IB[(Apache Iceberg<br/>snapshots)]
+    API[FastAPI] --> PG
+    API --> CH
+    API -->|run status| AF
+    API -->|text-to-SQL + RAG| LLM[Ollama<br/>local LLM + embeddings]
+    UI[React + TypeScript dashboard] -->|JSON| API
+    K8S{{Kubernetes}} -.runs.- API
+    K8S -.runs.- UI
 ```
 
-| Layer | Technology | Role |
-|---|---|---|
-| Source | PostgreSQL 18 | Row-level sales data (500k rows), indexed for recent-row lookups |
-| Analytics | ClickHouse (Docker) | Columnar store for aggregations |
-| Orchestration | Apache Airflow 3 (Docker Compose) | Extract, validate, quality-check, load |
-| API | FastAPI, Pydantic, psycopg2, clickhouse-connect, httpx | One entry point over three systems |
-| Frontend | React, TypeScript, Vite, Recharts | Pipeline status, regional chart, filtered sales table |
+| Layer | Technology |
+|---|---|
+| Source | PostgreSQL 18 (500K+ rows) |
+| Analytics | ClickHouse |
+| Orchestration | Apache Airflow 3 |
+| Table format | Apache Iceberg (PyIceberg) |
+| API | FastAPI, Pydantic, psycopg2, clickhouse-connect, httpx |
+| AI | Ollama (`qwen2.5-coder:7b`, `nomic-embed-text`), sqlglot |
+| Frontend | React, TypeScript, Vite, Recharts |
+| Delivery | pytest, GitHub Actions, Docker, Kubernetes |
 
 ## Repository layout
 
 ```
-dags/        Airflow pipeline
-backend/     FastAPI app (main.py, db.py, airflow_client.py, config.py)
+dags/        Airflow write-audit-publish pipeline
+backend/     FastAPI app, text-to-SQL, RAG, SQL guard, Iceberg export, tests
 frontend/    React + TypeScript dashboard
-sql/         Setup scripts (read-only API users)
+sql/         Data generator and read-only role setup
+k8s/         Kubernetes deployments and services
+.github/     CI workflow
 ```
 
-## API endpoints
+## API
 
 | Endpoint | Source | Returns |
 |---|---|---|
-| `GET /health` | â€” | Liveness check |
-| `GET /sales?limit=&region=&product=` | PostgreSQL | Latest sales rows, filtered, max 100 |
-| `GET /filters` | PostgreSQL | Distinct regions and products for the dropdowns |
-| `GET /analytics/units-by-region?product=` | ClickHouse | Total units per region |
-| `GET /pipeline/status` | Airflow REST API | Latest run state plus a freshness flag |
+| `GET /health` | — | Liveness check (used by Kubernetes probes) |
+| `GET /sales` | PostgreSQL | Latest sales, filterable by region and product |
+| `GET /filters` | PostgreSQL | Region and product options |
+| `GET /analytics/units-by-region` | ClickHouse | Units per region |
+| `GET /pipeline/status` | Airflow | Last run state plus a freshness flag |
+| `POST /ask` | Ollama + ClickHouse | Answer to a natural-language question, with the SQL used |
 
 Interactive docs: `http://127.0.0.1:8000/docs`
 
+## Ask DemandFlow: text-to-SQL
+
+1. **Retrieve:** the question is embedded and matched against business definitions in `backend/knowledge.md` (region abbreviations, product segments, quarter-end) by cosine similarity.
+2. **Ground dates in code:** "last month" and "last quarter" are calculated in Python and passed as exact ranges, so the model never does date arithmetic.
+3. **Generate:** a local LLM writes one ClickHouse query.
+4. **Guard:** sqlglot parses the query and allows only a single SELECT on `sales_analytics`, adds a row limit, and ClickHouse enforces time and row limits on top.
+5. **Run** as a read-only user, and return the rows plus the SQL for transparency.
+
+Evaluation (`backend/eval_text_to_sql.py`) compares the result sets of generated and reference SQL. The first version of RAG lowered accuracy from 62% to 56% (the model filtered on today's date and was misled by irrelevant context); computing dates in code and tightening the definitions raised it to 88%.
+
 ## Running locally (Windows)
 
-1. Start Docker Desktop. ClickHouse and Airflow restart automatically (`restart: always`).
-2. PostgreSQL runs natively; create the read-only users from `sql/api_users.sql`.
+1. Start Docker Desktop (ClickHouse and Airflow restart automatically) and Ollama.
+2. Create the read-only roles from `sql/api_users.sql` and the data from `sql/generate_sales.sql`.
 3. Backend:
 ```powershell
    cd backend
    python -m venv venv
    venv\Scripts\activate
    pip install -r requirements.txt
-   copy .env.example .env    # then fill in real passwords
+   copy .env.example .env    # fill in real passwords
    uvicorn main:app --reload
 ```
 4. Frontend:
@@ -64,35 +99,45 @@ Interactive docs: `http://127.0.0.1:8000/docs`
 ```
 5. Open `http://localhost:5173`.
 
+## Running on Kubernetes (Docker Desktop)
+
+```powershell
+docker build -t demandflow-api ./backend
+docker build -t demandflow-web ./frontend
+kubectl create secret generic demandflow-api-env --from-env-file=backend/.env
+kubectl apply -f k8s/
+```
+
+Open `http://localhost:3000`.
+
+## Tests
+
+```powershell
+cd backend
+pytest -v
+```
+
+GitHub Actions runs these tests and the frontend build on every push.
+
 ## Design decisions
 
-- **OLTP vs OLAP split.** Row lookups go to PostgreSQL; aggregations go to ClickHouse, which reads only the columns a query needs.
-- **Least privilege everywhere.** The API uses read-only identities in all three systems: `api_reader` (PostgreSQL), `api_reader` (ClickHouse, SELECT only), and `api_viewer` (Airflow Viewer role). Write attempts are rejected by each system.
-- **SQL injection prevention.** All user input is passed as query parameters (`%s` in PostgreSQL, `{name:Type}` in ClickHouse), never concatenated into SQL.
-- **Bounded, validated input.** `limit` is capped at 100; invalid input returns 422 before any query runs.
-- **Typed contracts on both sides.** Pydantic response models in the API mirror TypeScript interfaces in the frontend.
-- **Fail-fast configuration.** `config.py` validates every required setting at startup and names any that are missing, without printing values.
-- **Graceful degradation.** If Airflow is down, `/pipeline/status` returns 503 with a clear message; other endpoints keep working.
-- **Freshness is separate from success.** A successful run from days ago is flagged `is_stale`, so planners don't trust old numbers.
-- **Restricted CORS.** Only the dashboard's origin may read API responses in a browser.
-- **Indexing.** A covering index on `(sale_date, region, product, units_sold)` supports the newest-first queries (see `performance_investigation.sql`).
-- **Write-Audit-Publish pipeline.** Each run rebuilds a staging table in ClickHouse, audits it (row counts reconciled against the source, duplicate ids, invalid values), and atomically swaps it live with `EXCHANGE TABLES`. Reruns are idempotent and bad data never reaches the dashboard.
-- **Reproducible synthetic data.** `sql/generate_sales.sql` uses seeded randomness with regional and product weights, growth, and quarter-end seasonality.
+- **OLTP vs OLAP.** Row lookups use PostgreSQL; aggregations use ClickHouse, sorted by `(product, region, sale_date)` to match query filters.
+- **Write-Audit-Publish.** Each run rebuilds a staging table, checks it (counts reconciled against the source, duplicate IDs, invalid values), and swaps it live atomically with `EXCHANGE TABLES`. Reruns are idempotent and bad data never reaches the dashboard.
+- **Least privilege everywhere.** Every service uses its own read-only identity: `api_reader` and `etl_reader` in PostgreSQL, `api_reader` in ClickHouse, `api_viewer` in Airflow. The superuser is not used by any service. Containers run as non-root.
+- **Defense in depth for AI-generated SQL.** Parser validation, a table allowlist, enforced limits, and a read-only database user; each layer works even if another fails.
+- **Freshness separate from success.** A successful run from days ago is flagged as stale.
+- **Fail-fast configuration.** Missing settings stop the API at startup with the variable names, never the values.
+- **Graceful degradation.** If Airflow or the LLM is unavailable, those features return a clear 503 while the rest keeps working.
+- **Provider-agnostic LLM client.** Switching from the local model to a hosted one is a configuration change.
 
 ## Known limitations
 
-These are documented deliberately and are next on the roadmap:
-
--## Known limitations
-
-- The pipeline does a full refresh each run; at much larger scale it would switch to incremental loads by date range.
-- The API fetches a new Airflow token on every status request instead of caching it.
-- No automated tests or CI yet.
+- The pipeline does a full refresh each run; at larger scale it would load incrementally by date range.
+- The evaluation set is small (16 questions) and was used during tuning; a held-out set would give a more reliable accuracy figure.
+- Kubernetes uses locally built images and a single-node cluster; production would use an image registry, multiple nodes, and encrypted secrets.
+- The API requests a new Airflow token on each status call instead of caching it.
 
 ## Roadmap
 
-- Fix pipeline idempotency and backfill ClickHouse
-- Regenerate realistic synthetic data (seeded random, uneven demand)
-- Text-to-SQL assistant with retrieval over project documentation
-- CI/CD with GitHub Actions
-- Final UI/UX design pass
+- Held-out evaluation set for text-to-SQL
+- UI and UX design pass on the dashboard
