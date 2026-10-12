@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demandflow-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demandflow-web
+  template:
+    metadata:
+      labels:
+        app: demandflow-web
+    spec:
+      containers:
+        - name: web
+          image: demandflow-web:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demandflow-web
+spec:
+  type: LoadBalancer
+  selector:
+    app: demandflow-web
+  ports:
+    - port: 3000
+      targetPort: 80
