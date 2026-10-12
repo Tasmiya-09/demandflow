@@ -4,3 +4,4 @@ config/
 __pycache__/
 .env
 venv/
+backend/warehouse/
