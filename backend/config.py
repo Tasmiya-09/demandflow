@@ -32,6 +32,7 @@ def _load_settings():
     settings["LLM_PROVIDER"] = os.getenv("LLM_PROVIDER", "ollama").strip()
     settings["OLLAMA_URL"] = os.getenv("OLLAMA_URL", "http://localhost:11434").strip()
     settings["LLM_MODEL"] = os.getenv("LLM_MODEL", "qwen2.5-coder:7b").strip()
+    settings["EMBED_MODEL"] = os.getenv("EMBED_MODEL", "nomic-embed-text").strip()
 
     return settings
 

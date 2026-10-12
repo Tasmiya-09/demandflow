@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from db import get_clickhouse_client
 from text_to_sql import ask
+EVAL_TODAY = date(2026, 10, 12)
 
 CASES = [
     ("easy", "Total units sold per region",
@@ -75,7 +76,7 @@ def main():
             ref_rows = client.query(ref_sql).result_rows
             start = time.perf_counter()
             try:
-                sql, _, pred_rows = ask(question)
+                sql, _, pred_rows = ask(question, today=EVAL_TODAY)
                 ok = matches(ref_rows, pred_rows)
                 note = "" if ok else f"wrong result | {sql}"
             except Exception as e:
