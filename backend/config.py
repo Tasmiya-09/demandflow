@@ -29,6 +29,10 @@ def _load_settings():
     origins = os.getenv("CORS_ORIGINS", "http://localhost:5173")
     settings["CORS_ORIGINS"] = [o.strip() for o in origins.split(",") if o.strip()]
 
+    settings["LLM_PROVIDER"] = os.getenv("LLM_PROVIDER", "ollama").strip()
+    settings["OLLAMA_URL"] = os.getenv("OLLAMA_URL", "http://localhost:11434").strip()
+    settings["LLM_MODEL"] = os.getenv("LLM_MODEL", "qwen2.5-coder:7b").strip()
+
     return settings
 
 
