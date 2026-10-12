@@ -16,6 +16,7 @@ psycopg2-binary==2.9.13
 pydantic==2.14.0
 pydantic_core==2.50.0
 python-dotenv==1.2.4
+sqlglot==30.22.0
 starlette==1.7.0
 typing-inspection==0.4.4
 typing_extensions==4.16.0

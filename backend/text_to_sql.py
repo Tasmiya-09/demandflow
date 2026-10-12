@@ -3,6 +3,7 @@ import sys
 
 from db import get_clickhouse_client
 from llm_client import generate
+from sql_guard import validate_sql
 
 SCHEMA = """Table: sales_analytics
 Columns:
@@ -18,6 +19,12 @@ SYSTEM_PROMPT = (
     "Use only this table:\n" + SCHEMA
 )
 
+QUERY_SETTINGS = {
+    "max_execution_time": 10,
+    "max_result_rows": 1000,
+    "result_overflow_mode": "throw",
+}
+
 
 def clean_sql(text: str) -> str:
     text = text.strip()
@@ -27,10 +34,10 @@ def clean_sql(text: str) -> str:
 
 
 def ask(question: str):
-    sql = clean_sql(generate(SYSTEM_PROMPT, question))
+    sql = validate_sql(clean_sql(generate(SYSTEM_PROMPT, question)))
     client = get_clickhouse_client()
     try:
-        result = client.query(sql)
+        result = client.query(sql, settings=QUERY_SETTINGS)
         return sql, result.column_names, result.result_rows
     finally:
         client.close()
