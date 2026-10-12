@@ -20,8 +20,8 @@ def get_pg_conn():
         host="host.docker.internal",
         port=5432,
         dbname="demandflow",
-        user="postgres",
-        password=os.environ["POSTGRES_PASSWORD"],
+        user=os.environ["ETL_PG_USER"],
+        password=os.environ["ETL_PG_PASSWORD"],
     )
 
 

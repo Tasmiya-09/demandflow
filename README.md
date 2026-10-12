@@ -1,4 +1,4 @@
-# DemandFlow
+﻿# DemandFlow
 
 A demand-planning data platform built end to end: transactional data in PostgreSQL, an Airflow pipeline that validates it and loads it into ClickHouse for analytics, a FastAPI backend that serves both, and a React + TypeScript dashboard for planners.
 
@@ -35,7 +35,7 @@ sql/         Setup scripts (read-only API users)
 
 | Endpoint | Source | Returns |
 |---|---|---|
-| `GET /health` | — | Liveness check |
+| `GET /health` | â€” | Liveness check |
 | `GET /sales?limit=&region=&product=` | PostgreSQL | Latest sales rows, filtered, max 100 |
 | `GET /filters` | PostgreSQL | Distinct regions and products for the dropdowns |
 | `GET /analytics/units-by-region?product=` | ClickHouse | Total units per region |
@@ -86,7 +86,6 @@ These are documented deliberately and are next on the roadmap:
 -## Known limitations
 
 - The pipeline does a full refresh each run; at much larger scale it would switch to incremental loads by date range.
-- The pipeline reads PostgreSQL as a superuser; it should use a dedicated read-only role.
 - The API fetches a new Airflow token on every status request instead of caching it.
 - No automated tests or CI yet.
 

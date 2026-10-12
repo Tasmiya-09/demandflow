@@ -74,7 +74,8 @@ x-airflow-common:
     # WARNING: Use _PIP_ADDITIONAL_REQUIREMENTS option ONLY for a quick checks
     # for other purpose (development, test and especially production usage) build/extend Airflow image.
     _PIP_ADDITIONAL_REQUIREMENTS: ${_PIP_ADDITIONAL_REQUIREMENTS:-}
-    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ETL_PG_USER: ${ETL_PG_USER}
+    ETL_PG_PASSWORD: ${ETL_PG_PASSWORD}
     CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
     # The following line can be used to set a custom config file, stored in the local config folder
     AIRFLOW_CONFIG: '/opt/airflow/config/airflow.cfg'
