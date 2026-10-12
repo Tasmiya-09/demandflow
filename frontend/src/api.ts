@@ -29,12 +29,35 @@ export interface FilterOptions {
   products: string[];
 }
 
+export interface AskResponse {
+  question: string;
+  sql: string;
+  columns: string[];
+  rows: (string | number | null)[][];
+  row_count: number;
+  elapsed_seconds: number;
+}
+
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`);
   if (!res.ok) {
     throw new Error(`API returned ${res.status}`);
   }
   return res.json() as Promise<T>;
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const detail = typeof data?.detail === "string" ? data.detail : `API returned ${res.status}`;
+    throw new Error(detail);
+  }
+  return data as T;
 }
 
 export function fetchPipelineStatus() {
@@ -58,4 +81,8 @@ export function fetchSales(filters: { region?: string; product?: string; limit?:
   if (filters.product) params.set("product", filters.product);
   params.set("limit", String(filters.limit ?? 20));
   return getJson<Sale[]>(`/sales?${params.toString()}`);
+}
+
+export function askQuestion(question: string) {
+  return postJson<AskResponse>("/ask", { question });
 }

@@ -82,3 +82,79 @@ select {
   border-radius: 6px;
   padding: 6px 8px;
 }
+
+.ask-card {
+  margin: 24px 0;
+}
+
+.ask-form {
+  display: flex;
+  gap: 12px;
+}
+
+.ask-form input {
+  flex: 1;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 15px;
+}
+
+.ask-form button {
+  background: #2f5d8a;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.ask-form button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ask-form input:focus-visible,
+.ask-form button:focus-visible {
+  outline: 2px solid #6ea8dc;
+  outline-offset: 2px;
+}
+
+.ask-error {
+  color: #f87171;
+  margin-top: 12px;
+}
+
+.ask-meta {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 12px 0 8px;
+}
+
+.ask-result table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.ask-result th,
+.ask-result td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.ask-result details {
+  margin-top: 12px;
+  color: var(--muted);
+}
+
+.ask-result pre {
+  white-space: pre-wrap;
+  background: var(--bg);
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}

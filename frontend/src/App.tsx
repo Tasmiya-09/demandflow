@@ -1,4 +1,5 @@
 import { useState } from "react";
+import AskPanel from "./components/AskPanel";
 import Filters from "./components/Filters";
 import PipelineStatusBadge from "./components/PipelineStatusBadge";
 import SalesTable from "./components/SalesTable";
@@ -17,6 +18,8 @@ function App() {
         <h1>DemandFlow</h1>
         <PipelineStatusBadge />
       </header>
+
+      <AskPanel />
 
       <Filters
         region={region}

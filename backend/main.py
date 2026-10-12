@@ -1,20 +1,25 @@
+import time
 from datetime import date, datetime, timezone
+from typing import Any
 
 import httpx
+from clickhouse_connect.driver.exceptions import DatabaseError
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from airflow_client import get_latest_dag_run
-from db import get_clickhouse_client, get_connection
 from config import settings
+from db import get_clickhouse_client, get_connection
+from sql_guard import UnsafeQueryError
+from text_to_sql import ask
 
 app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings["CORS_ORIGINS"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -46,9 +51,22 @@ class PipelineStatus(BaseModel):
     is_stale: bool
 
 
-class FilterOptions(BaseModel):  # NEW
-    regions: list[str]           # NEW
-    products: list[str]          # NEW
+class FilterOptions(BaseModel):
+    regions: list[str]
+    products: list[str]
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=300)
+
+
+class AskResponse(BaseModel):
+    question: str
+    sql: str
+    columns: list[str]
+    rows: list[list[Any]]
+    row_count: int
+    elapsed_seconds: float
 
 
 @app.get("/health")
@@ -56,8 +74,8 @@ def health():
     return {"status": "ok"}
 
 
-@app.get("/filters", response_model=FilterOptions)  # NEW
-def filter_options():                                # NEW
+@app.get("/filters", response_model=FilterOptions)
+def filter_options():
     conn = get_connection()
     try:
         cur = conn.cursor()
@@ -163,4 +181,26 @@ def pipeline_status():
         "duration_seconds": run.get("duration"),
         "hours_since_last_run": hours,
         "is_stale": hours is None or hours > STALE_AFTER_HOURS,
+    }
+
+
+@app.post("/ask", response_model=AskResponse)
+def ask_question(req: AskRequest):
+    start = time.perf_counter()
+    try:
+        sql, columns, rows = ask(req.question)
+    except UnsafeQueryError as e:
+        raise HTTPException(status_code=400, detail=f"Blocked by safety rules: {e}")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Language model unavailable. Is Ollama running?")
+    except DatabaseError:
+        raise HTTPException(status_code=422, detail="Couldn't answer that question. Try rephrasing it.")
+
+    return {
+        "question": req.question,
+        "sql": sql,
+        "columns": list(columns),
+        "rows": [list(r) for r in rows],
+        "row_count": len(rows),
+        "elapsed_seconds": round(time.perf_counter() - start, 1),
     }
